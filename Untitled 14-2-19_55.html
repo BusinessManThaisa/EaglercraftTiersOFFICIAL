@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+
+<style id="webmakerstyle">
+
+</style>
+</head>
+<body>
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eagler Ranked System</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial}
+body{background:#0e0f14;color:white;padding:20px}
+h1{text-align:center;margin-bottom:15px}
+
+.topbar{display:flex;justify-content:center;gap:10px;margin-bottom:15px}
+button{padding:8px 14px;background:#1a1c25;border:none;color:white;border-radius:5px;cursor:pointer}
+button:hover{background:#2a2d38}
+
+.tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:15px}
+.tab{padding:6px 12px;background:#1a1c25;border-radius:5px;cursor:pointer}
+.tab.active{background:#3a3f55}
+
+#board{max-width:1000px;margin:auto}
+
+.tier-row{display:flex;margin-bottom:5px;border-radius:6px;overflow:hidden}
+.tier-label{width:100px;font-weight:bold;display:flex;align-items:center;justify-content:center}
+.tier-players{flex:1;background:#161821;min-height:50px;padding:8px;display:flex;flex-wrap:wrap;gap:6px}
+
+.player{background:#24273a;padding:5px 10px;border-radius:5px;cursor:pointer}
+
+#adminPanel{
+display:none;
+margin-top:25px;
+background:#151720;
+padding:20px;
+border-radius:8px;
+max-width:600px;
+margin-left:auto;
+margin-right:auto
+}
+
+input{
+padding:8px;
+width:100%;
+margin-bottom:8px;
+border-radius:4px;
+border:none
+}
+
+.search{
+max-width:400px;
+margin:10px auto;
+display:block
+}
+
+#profilePopup{
+position:fixed;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:#1a1c25;
+padding:20px;
+border-radius:8px;
+display:none;
+z-index:1000;
+min-width:300px
+}
+</style>
+</head>
+<body>
+
+<h1>Eagler Competitive Rankings</h1>
+
+<div class="topbar">
+<button onclick="toggleAdmin()">Admin</button>
+<button onclick="resetAll()">Reset</button>
+</div>
+
+<div class="tabs" id="tabs"></div>
+
+<input class="search" placeholder="Search player..." oninput="searchPlayer(this.value)">
+
+<div id="board"></div>
+
+<div id="adminPanel">
+<h2>Admin Panel</h2>
+<input id="adminPass" placeholder="Enter Admin Password">
+<button onclick="unlockAdmin()">Unlock</button>
+<div id="adminContent" style="display:none">
+<input id="playerName" placeholder="Player Name">
+<select id="tierSelect"></select>
+<button onclick="assignTier()">Assign Rank</button>
+<button onclick="promote()">Promote</button>
+<button onclick="demote()">Demote</button>
+</div>
+</div>
+
+<div id="profilePopup"></div>
+
+<script>
+const ADMIN_PASSWORD="admin123";
+
+const tiers=[
+"LT5","LT4","LT3","LT2","LT1",
+"HT5","HT4","HT3","HT2","HT1"
+];
+
+const gamemodes=[
+"Crystal","Mace","UHC","SMP",
+"NethPot","Diamond Pot","Sword",
+"Diamond SMP","Cart"
+];
+
+let data=JSON.parse(localStorage.getItem("rankData"))||{};
+let currentMode=gamemodes[0];
+
+function save(){localStorage.setItem("rankData",JSON.stringify(data))}
+
+function initData(){
+gamemodes.forEach(mode=>{
+if(!data[mode]) data[mode]={}
+})
+}
+initData();
+
+const board=document.getElementById("board");
+const tabs=document.getElementById("tabs");
+
+gamemodes.forEach(mode=>{
+const t=document.createElement("div");
+t.className="tab";
+t.textContent=mode;
+if(mode===currentMode) t.classList.add("active");
+t.onclick=()=>{currentMode=mode;render();updateTabs()}
+tabs.appendChild(t);
+});
+
+function updateTabs(){
+document.querySelectorAll(".tab").forEach(tab=>{
+tab.classList.remove("active");
+if(tab.textContent===currentMode) tab.classList.add("active");
+})
+}
+
+function render(){
+board.innerHTML="";
+tiers.forEach(tier=>{
+const row=document.createElement("div");
+row.className="tier-row";
+
+const label=document.createElement("div");
+label.className="tier-label";
+label.textContent=tier;
+label.style.background=getTierColor(tier);
+
+const container=document.createElement("div");
+container.className="tier-players";
+
+Object.keys(data[currentMode]).forEach(player=>{
+if(data[currentMode][player].rank===tier){
+const p=document.createElement("div");
+p.className="player";
+p.textContent=player;
+p.onclick=()=>openProfile(player);
+container.appendChild(p);
+}
+});
+
+row.appendChild(label);
+row.appendChild(container);
+board.appendChild(row);
+});
+}
+
+function getTierColor(tier){
+const colors={
+LT5:"#ff2e2e",LT4:"#ff5c33",LT3:"#ff884d",LT2:"#ffb84d",LT1:"#ffd24d",
+HT5:"#66cc66",HT4:"#4da6ff",HT3:"#3f88ff",HT2:"#9966ff",HT1:"#cc66ff"
+};
+return colors[tier]||"#444";
+}
+
+function assignTier(){
+const name=document.getElementById("playerName").value.trim();
+const tier=document.getElementById("tierSelect").value;
+if(!name)return;
+if(!data[currentMode][name])
+data[currentMode][name]={rank:tier,history:[]};
+else{
+data[currentMode][name].history.push(data[currentMode][name].rank);
+data[currentMode][name].rank=tier;
+}
+save();
+render();
+}
+
+function promote(){
+const name=document.getElementById("playerName").value.trim();
+if(!data[currentMode][name])return;
+let index=tiers.indexOf(data[currentMode][name].rank);
+if(index<tiers.length-1){
+data[currentMode][name].history.push(data[currentMode][name].rank);
+data[currentMode][name].rank=tiers[index+1];
+}
+save();render();
+}
+
+function demote(){
+const name=document.getElementById("playerName").value.trim();
+if(!data[currentMode][name])return;
+let index=tiers.indexOf(data[currentMode][name].rank);
+if(index>0){
+data[currentMode][name].history.push(data[currentMode][name].rank);
+data[currentMode][name].rank=tiers[index-1];
+}
+save();render();
+}
+
+function openProfile(player){
+const popup=document.getElementById("profilePopup");
+const info=data[currentMode][player];
+popup.innerHTML=`
+<h3>${player}</h3>
+<p><b>Gamemode:</b> ${currentMode}</p>
+<p><b>Current Rank:</b> ${info.rank}</p>
+<p><b>Rank History:</b> ${info.history.join(" → ")||"None"}</p>
+<button onclick="closeProfile()">Close</button>
+`;
+popup.style.display="block";
+}
+
+function closeProfile(){document.getElementById("profilePopup").style.display="none"}
+
+function searchPlayer(query){
+document.querySelectorAll(".player").forEach(p=>{
+p.style.display=p.textContent.toLowerCase().includes(query.toLowerCase())?"block":"none"
+})
+}
+
+function toggleAdmin(){
+document.getElementById("adminPanel").style.display="block"
+}
+
+function unlockAdmin(){
+if(document.getElementById("adminPass").value===ADMIN_PASSWORD)
+document.getElementById("adminContent").style.display="block";
+else alert("Wrong password");
+}
+
+function resetAll(){
+localStorage.clear();
+location.reload();
+}
+
+const tierSelect=document.getElementById("tierSelect");
+tiers.forEach(t=>{
+const opt=document.createElement("option");
+opt.value=t;
+opt.textContent=t;
+tierSelect.appendChild(opt);
+});
+
+render();
+</script>
+
+</body>
+</html>
+
+
+
+</body>
+</html>
